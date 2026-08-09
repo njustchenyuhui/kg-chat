@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>知识图谱 - 微生物检验教学系统</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; background: linear-gradient(160deg, #F4F9FF 0%, #F7FAFD 45%, #EFF5FB 100%); color: #33405A; height: 100vh; display: flex; flex-direction: column; }
+  .nav { display: flex; align-items: center; gap: 24px; padding: 16px 28px; background: rgba(255,255,255,.8); backdrop-filter: blur(10px); border-bottom: 1px solid #DFE9F4; }
+  .nav .logo { font-weight: 700; font-size: 16px; color: #4A8FDB; }
+  .nav a { color: #8A97AD; text-decoration: none; font-size: 14px; padding: 8px 14px; border-radius: 20px; transition: all .2s; }
+  .nav a:hover { background: #E4F0FB; color: #33405A; }
+  .nav a.active { color: #4A8FDB; background: #E4F0FB; font-weight: 600; }
+  .querybar { display: flex; align-items: center; gap: 12px; padding: 12px 28px; background: rgba(255,255,255,.6); border-bottom: 1px solid #DFE9F4; flex-wrap: wrap; }
+  .querybar input[type=text] { flex: 1; min-width: 200px; padding: 10px 14px; border: 1px solid #D3E2F2; border-radius: 14px; font-size: 13px; background: #fff; outline: none; }
+  .querybar input[type=text]:focus { border-color: #4A8FDB; }
+  .querybar select { padding: 10px 12px; border: 1px solid #D3E2F2; border-radius: 14px; font-size: 13px; background: #fff; outline: none; }
+  .querybar button { padding: 10px 16px; border: 1px solid #D3E2F2; border-radius: 14px; background: #fff; cursor: pointer; font-size: 13px; color: #4A8FDB; }
+  .querybar button:hover { background: #E4F0FB; }
+  .toolbar { display: flex; align-items: center; gap: 14px; padding: 10px 28px; background: rgba(255,255,255,.6); border-bottom: 1px solid #DFE9F4; flex-wrap: wrap; }
+  .toolbar .legend { display: flex; align-items: center; gap: 14px; font-size: 12px; color: #8A97AD; flex-wrap: wrap; }
+  .toolbar .chip { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; padding: 3px 10px; border-radius: 14px; border: 1px solid #D3E2F2; }
+  .toolbar .chip input { accent-color: #4A8FDB; }
+  .toolbar .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .toolbar .meta { font-size: 12px; color: #8A97AD; margin-left: auto; }
+  #graphWrap { flex: 1; position: relative; background: rgba(255,255,255,.5); }
+  #graphCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
+  .load-msg { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #57606a; font-size: 15px; background: #fff; padding: 18px 26px; border-radius: 10px; border: 1px solid #e6e8eb; z-index: 10; }
+  .new-badge { display: inline-block; background: #fff3cd; color: #7a5b00; font-size: 12px; padding: 2px 10px; border-radius: 10px; margin-left: 8px; }
+  #tip { position: absolute; background: #1f2328; color: #fff; font-size: 12px; padding: 8px 12px; border-radius: 6px; pointer-events: none; display: none; max-width: 320px; z-index: 30; line-height: 1.5; }
+  #resultPanel { position: absolute; top: 10px; right: 10px; width: 360px; max-height: calc(100% - 20px); overflow-y: auto; background: #fff; border: 1px solid #DFE9F4; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.08); z-index: 20; display: none; font-size: 13px; }
+  #resultPanel h4 { font-size: 13px; margin: 0; padding: 10px 14px; border-bottom: 1px solid #eef0f2; background: #fafbfc; border-radius: 10px 10px 0 0; }
+  #resultContent { padding: 12px 14px; }
+  .rrow { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+  .rrow .name { flex: 0 0 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .rrow .reltext { flex: 1; min-width: 0; color: #8A97AD; font-size: 12px; line-height: 1.6; white-space: normal; word-break: break-word; }
+  .rrow .bar { height: 8px; border-radius: 4px; background: #eef1f4; flex: 2; overflow: hidden; }
+  .rrow .bar i { display: block; height: 100%; background: #e8590c; border-radius: 4px; }
+  .rrow .val { width: 52px; text-align: right; font-weight: 600; color: #e8590c; }
+  .kv { display: flex; gap: 6px; margin-bottom: 4px; }
+  .kv .k { color: #8b949e; width: 90px; flex-shrink: 0; }
+  .hint { color: #8b949e; font-size: 12px; margin-top: 6px; }
+  .sitem { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+  .sitem:hover { background: #f0f1f3; }
+</style>
+</head>
+<body>
+<div class="nav">
+  <span class="logo">🧫 微生物检验教学系统</span>
+  <a href="/web/chat.html">对话</a>
+  <a href="/web/upload.html">素材上传</a>
+  <a href="/web/graph.html" class="active">知识图谱</a>
+</div>
+
+<div class="querybar">
+  <input type="text" id="searchInput" placeholder="搜索节点（如：头孢他啶 / 肺炎克雷伯菌 / 尿液）…">
+  <select id="microbeSelect"><option value="">微生物（耐药排行）…</option></select>
+  <select id="drugSelect"><option value="">抗菌药物…</option></select>
+  <select id="diseaseSelect"><option value="">疾病…</option></select>
+  <button id="clearBtn">清除高亮</button>
+</div>
+
+<div class="toolbar">
+  <div class="legend" id="legend"></div>
+  <div class="meta" id="meta"></div>
+</div>
+<div id="graphWrap">
+  <canvas id="graphCanvas"></canvas>
+  <div id="resultPanel"><h4 id="resultTitle"></h4><div id="resultContent"></div></div>
+  <div id="tip"></div>
+</div>
+<div class="load-msg" id="loading">加载图谱中…</div>
+
+<script>
+  window.addEventListener('error', function (e) {
+    if (e.message && e.message.indexOf('ResizeObserver') >= 0) return false;
+    var el = document.getElementById('loading');
+    if (el) { el.style.display = 'block'; el.style.color = '#cf222e'; el.textContent = '页面脚本错误: ' + (e.message || '未知错误'); }
+    return false;
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var el = document.getElementById('loading');
+    if (el) { el.style.display = 'block'; el.style.color = '#cf222e'; el.textContent = '请求失败: ' + (e.reason && e.reason.message ? e.reason.message : e.reason); }
+    return false;
+  });
+
+const COLORS = {
+  Microbe: { bg: '#ff6b6b', border: '#d93636' },    // 微生物 红
+  Drug: { bg: '#4dabf7', border: '#1971c2' },       // 抗菌药物 蓝
+  Method: { bg: '#69db7c', border: '#2f9e44' },     // 检验方法 绿
+  Phenotype: { bg: '#b197fc', border: '#6741d9' },  // 耐药表型 紫
+  Disease: { bg: '#ffa94d', border: '#e8590c' },    // 疾病 橙
+  Specimen: { bg: '#63e6be', border: '#087f5b' },   // 样本类型 青
+  Department: { bg: '#ffd43b', border: '#e67700' }, // 科室 黄
+  Reference: { bg: '#ced4da', border: '#868e96' }   // 参考来源 灰
+};
+
+let allData = { nodes: [], edges: [] };
+let visibleTypes = new Set(Object.keys(COLORS));
+let positions = {};
+let adjacency = {};          // nodeId -> [{target, relation}]
+let highlightId = null;      // 当前聚焦/点击的节点
+let searchTerm = '';
+
+async function loadGraph() {
+  try {
+    const res = await fetch('/api/graph');
+    allData = await res.json();
+    buildIndex();
+    renderLegend();
+    updateMeta();
+    render();
+  } catch (e) {
+    var el = document.getElementById('loading');
+    if (el) el.textContent = '加载失败: ' + e.message;
+  }
+}
+
+function buildIndex() {
+  adjacency = {};
+  allData.nodes.forEach(n => adjacency[n.id] = []);
+  allData.edges.forEach(e => {
+    (adjacency[e.source] || (adjacency[e.source] = [])).push({ target: e.target, relation: e.displayRelation, edge: e });
+    (adjacency[e.target] || (adjacency[e.target] = [])).push({ target: e.source, relation: e.displayRelation, edge: e });
+  });
+  // 微生物 / 药物下拉
+  const microbes = allData.nodes.filter(n => n.type === 'Microbe');
+  const ms = document.getElementById('microbeSelect');
+  ms.innerHTML = '<option value="">微生物（耐药排行）…</option>';
+  microbes.forEach(n => { const o = document.createElement('option'); o.value = n.id; o.textContent = n.label; ms.appendChild(o); });
+  const ds = document.getElementById('drugSelect');
+  ds.innerHTML = '<option value="">抗菌药物…</option>';
+  allData.nodes.filter(n => n.type === 'Drug').forEach(n => { const o = document.createElement('option'); o.value = n.id; o.textContent = n.label; ds.appendChild(o); });
+  const dise = document.getElementById('diseaseSelect');
+  dise.innerHTML = '<option value="">疾病…</option>';
+  allData.nodes.filter(n => n.type === 'Disease').forEach(n => { const o = document.createElement('option'); o.value = n.id; o.textContent = n.label; dise.appendChild(o); });
+}
+
+function renderLegend() {
+  const legend = document.getElementById('legend');
+  legend.innerHTML = '';
+  fetch('/api/graph/types').then(r => r.json()).then(types => {
+    (types.nodeTypes || []).forEach(t => {
+      const c = COLORS[t.type] || { bg: '#aaa', border: '#888' };
+      const chip = document.createElement('label');
+      chip.className = 'chip';
+      const checked = visibleTypes.has(t.type);
+      chip.innerHTML = '<input type="checkbox" ' + (checked ? 'checked' : '') + ' data-type="' + t.type + '">' +
+        '<span class="dot" style="background:' + c.bg + '"></span>' + t.display;
+      legend.appendChild(chip);
+    });
+    legend.appendChild(Object.assign(document.createElement('span'), { textContent: ' 橙边/粗边=本次导入新增　点节点/搜索=聚焦' }));
+    legend.querySelectorAll('input[data-type]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const t = cb.dataset.type;
+        cb.checked ? visibleTypes.add(t) : visibleTypes.delete(t);
+        render();
+      });
+    });
+  });
+}
+
+function updateMeta() {
+  const newNodeCount = allData.nodes.filter(n => n.isNew).length;
+  const newEdgeCount = allData.edges.filter(e => e.isNew).length;
+  document.getElementById('meta').innerHTML =
+    '节点 <b>' + allData.nodes.length + '</b>　关系 <b>' + allData.edges.length + '</b>' +
+    '　<span class="new-badge">本次新增 ' + newNodeCount + ' 节点 / ' + newEdgeCount + ' 关系</span>';
+}
+
+// ===== 渲染 =====
+
+function render() {
+  const wrap = document.getElementById('graphWrap');
+  const canvas = document.getElementById('graphCanvas');
+  const W = wrap.clientWidth, H = wrap.clientHeight;
+  if (W === 0 || H === 0) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  const visNodes = allData.nodes.filter(n => visibleTypes.has(n.type));
+  const visIds = new Set(visNodes.map(n => n.id));
+  const visEdges = allData.edges.filter(e => visIds.has(e.source) && visIds.has(e.target));
+
+  if (visNodes.length === 0) { document.getElementById('loading').style.display = 'none'; return; }
+
+  // 高亮集合
+  let active = null, secondary = null;
+  if (searchTerm) {
+    const matched = new Set(visNodes.filter(n => n.label.indexOf(searchTerm) >= 0).map(n => n.id));
+    secondary = new Set();
+    matched.forEach(id => (adjacency[id] || []).forEach(nb => secondary.add(nb.target)));
+    active = matched; secondary = new Set([...secondary].filter(id => id !== undefined));
+  } else if (highlightId) {
+    active = new Set([highlightId]);
+    secondary = new Set((adjacency[highlightId] || []).map(nb => nb.target));
+  }
+
+  const isDim = nid => active && !active.has(nid) && !(secondary && secondary.has(nid));
+
+  layout(visNodes, visEdges, W, H);
+
+  // 边：两端都非暗淡才画
+  visEdges.forEach(e => {
+    if (isDim(e.source) || isDim(e.target)) return;
+    const a = positions[e.source], b = positions[e.target];
+    if (!a || !b) return;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    const emphasized = active && active.has(e.source) && active.has(e.target);
+    ctx.strokeStyle = emphasized ? '#e8590c' : (e.isNew ? '#f59f00' : 'rgba(140,150,165,0.6)');
+    ctx.lineWidth = emphasized ? 3 : (e.isNew ? 2.5 : 1);
+    ctx.stroke();
+    // 强调的药敏边显示耐药率标签
+    if (emphasized && e.relation === 'SENSITIVITY_TO' && e.properties && e.properties.resistant_rate != null) {
+      ctx.font = '10px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#e8590c';
+      ctx.textAlign = 'center';
+      ctx.fillText(e.properties.resistant_rate + '%', (a.x + b.x) / 2, (a.y + b.y) / 2 - 5);
+    }
+  });
+
+  // 节点
+  visNodes.forEach(n => {
+    const p = positions[n.id];
+    const dim = isDim(n.id);
+    const c = COLORS[n.type] || { bg: '#aaa', border: '#888' };
+    const r = n.type === 'Microbe' ? 24 : (n.type === 'Drug' || n.type === 'Disease' || n.type === 'Specimen') ? 15 : 11;
+    ctx.globalAlpha = dim ? 0.12 : 1;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = c.bg;
+    ctx.fill();
+    ctx.lineWidth = (active && active.has(n.id)) ? 6 : (n.isNew ? 5 : 2);
+    ctx.strokeStyle = (active && active.has(n.id)) ? '#f59f00' : (n.isNew ? '#f59f00' : c.border);
+    ctx.stroke();
+    if (!dim) {
+      ctx.font = (n.type === 'Microbe' ? 'bold 15px ' : '11px ') + '"Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#333';
+      ctx.textAlign = 'center';
+      ctx.fillText(n.label, p.x, p.y + r + 13);
+    }
+    ctx.globalAlpha = 1;
+  });
+
+  // 点击选节点
+  canvas.onclick = function (ev) {
+    const rect = canvas.getBoundingClientRect();
+    const mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+    let hit = null;
+    visNodes.forEach(n => {
+      const p = positions[n.id];
+      if ((mx - p.x) * (mx - p.x) + (my - p.y) * (my - p.y) < 900) hit = n;
+    });
+    if (hit) {
+      highlightId = hit.id;
+      showNodeDetail(hit);
+    } else {
+      highlightId = null;
+      hidePanel();
+    }
+    render();
+  };
+
+  // 悬停提示
+  canvas.onmousemove = function (ev) {
+    const rect = canvas.getBoundingClientRect();
+    const mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+    let hit = null;
+    visNodes.forEach(n => {
+      const p = positions[n.id];
+      if ((mx - p.x) * (mx - p.x) + (my - p.y) * (my - p.y) < 900) hit = n;
+    });
+    const tip = document.getElementById('tip');
+    if (hit && hit.id !== highlightId) {
+      const props = Object.entries(hit.properties || {})
+        .filter(([k]) => !['name', 'type', 'import_batch_id', 'source_record_id', 'created_at', 'created'].includes(k))
+        .map(([k, v]) => '<div>' + k + ': ' + v + '</div>').join('');
+      tip.innerHTML = '<b>' + hit.label + '</b> [' + hit.typeDisplay + ']' + (props ? '' : '<div>(无附加属性)</div>') + props;
+      tip.style.display = 'block';
+      tip.style.left = Math.min(mx + 14, W - 340) + 'px';
+      tip.style.top = (my + 14) + 'px';
+    } else {
+      tip.style.display = 'none';
+    }
+  };
+
+  document.getElementById('loading').style.display = 'none';
+}
+
+function layout(nodes, edges, W, H) {
+  positions = {};
+  const cx = W / 2, cy = H / 2;
+  nodes.forEach((n, i) => {
+    const angle = (i / nodes.length) * Math.PI * 2;
+    const rad = Math.min(W, H) * 0.28;
+    positions[n.id] = { x: cx + Math.cos(angle) * rad * 0.5 + (Math.random() - 0.5) * 40, y: cy + Math.sin(angle) * rad * 0.5 + (Math.random() - 0.5) * 40 };
+  });
+  for (let iter = 0; iter < 180; iter++) {
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = positions[nodes[i].id], b = positions[nodes[j].id];
+        let dx = a.x - b.x, dy = a.y - b.y;
+        let d2 = dx * dx + dy * dy; if (d2 < 1) d2 = 1;
+        const d = Math.sqrt(d2);
+        const f = Math.min(14000 / d2, 60);
+        const fx = (dx / d) * f, fy = (dy / d) * f;
+        a.x += fx; a.y += fy; b.x -= fx; b.y -= fy;
+      }
+    }
+    edges.forEach(e => {
+      const a = positions[e.source], b = positions[e.target];
+      if (!a || !b) return;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      const f = (d - 170) * 0.04;
+      a.x += (dx / d) * f; a.y += (dy / d) * f;
+      b.x -= (dx / d) * f; b.y -= (dy / d) * f;
+    });
+    nodes.forEach(n => {
+      const p = positions[n.id];
+      p.x += (cx - p.x) * 0.02; p.y += (cy - p.y) * 0.02;
+      if (p.x < 50) p.x = 50; if (p.x > W - 50) p.x = W - 50;
+      if (p.y < 50) p.y = 50; if (p.y > H - 50) p.y = H - 50;
+    });
+  }
+}
+
+// ===== 查询逻辑 =====
+
+function showPanel(title, html) {
+  document.getElementById('resultTitle').textContent = title;
+  document.getElementById('resultContent').innerHTML = html;
+  document.getElementById('resultPanel').style.display = 'block';
+}
+function hidePanel() { document.getElementById('resultPanel').style.display = 'none'; }
+
+function nodeById(id) { return allData.nodes.find(n => n.id === id); }
+
+/** 关系描述：药敏关系显示耐药率与 S/I/R 分布，其余关系显示检出数 */
+function relText(rel) {
+  const key = rel.edge ? rel.edge.relation : null;
+  const p = rel.edge ? rel.edge.properties : null;
+  if (key === 'SENSITIVITY_TO') {
+    let txt;
+    if (p && p.resistant_rate != null) {
+      txt = '耐药率 ' + p.resistant_rate + '%（S' + (p.sensitive || 0) + ' I' + (p.intermediate || 0) + ' R' + (p.resistant || 0) + '）';
+    } else {
+      txt = '对药物敏感性';
+    }
+    if (p && p.std_s != null) {
+      txt += '<br>CLSI断点(MIC): S ' + (p.std_s || '-') + ' / SDD ' + (p.std_sdd || '-') + ' / I ' + (p.std_i || '-') + ' / R ' + (p.std_r || '-');
+    }
+    return txt;
+  }
+  if (p && p.case_count != null) {
+    return rel.relation + '（' + p.case_count + ' 例）';
+  }
+  if (p && p.prevalence != null) {
+    return rel.relation + '（' + p.prevalence + '%）';
+  }
+  return rel.relation;
+}
+
+function showNodeDetail(n) {
+  const props = Object.entries(n.properties || {})
+    .filter(([k]) => !['name', 'type', 'import_batch_id', 'source_record_id', 'created_at', 'created'].includes(k))
+    .map(([k, v]) => '<div class="kv"><span class="k">' + k + '</span><span>' + v + '</span></div>').join('');
+  let nb = '';
+  (adjacency[n.id] || []).forEach(rel => {
+    const t = nodeById(rel.target);
+    if (t) nb += '<div class="rrow"><span class="name">' + t.label + '</span><span class="reltext">' + relText(rel) + '</span></div>';
+  });
+  showPanel(n.label + '  [' + n.typeDisplay + ']',
+    props + (props ? '' : '<div class="hint">（无附加属性）</div>')
+    + '<div style="margin-top:10px;font-weight:600">关联节点（' + (adjacency[n.id] || []).length + '）</div>' + nb
+    + (n.isNew ? '<div class="hint">本次导入新增</div>' : ''));
+}
+
+// 微生物耐药排行
+function showMicrobeRank(microbeId) {
+  const mb = nodeById(microbeId);
+  if (!mb) return;
+  const rows = allData.edges.filter(e => e.source === microbeId && e.relation === 'SENSITIVITY_TO')
+    .map(e => ({ drug: nodeById(e.target), props: e.properties }))
+    .filter(x => x.drug && x.props)
+    .sort((a, b) => (b.props.resistant_rate || 0) - (a.props.resistant_rate || 0));
+  if (!rows.length) { showPanel(mb.label + ' 耐药排行', '<div class="hint">该微生物暂无药敏数据</div>'); return; }
+  const max = rows[0].props.resistant_rate || 1;
+  const html = rows.map(r => {
+    const rate = r.props.resistant_rate || 0;
+    return '<div class="rrow"><span class="name">' + r.drug.label + '</span>' +
+      '<span class="bar"><i style="width:' + (rate / max * 100) + '%"></i></span>' +
+      '<span class="val">' + rate + '%</span></div>';
+  }).join('');
+  showPanel(mb.label + '　耐药率排行（由高到低，共 ' + rows.length + ' 药）', html);
+  highlightId = microbeId; render();
+}
+
+// 微生物+药物耐药详情
+function showResistance(microbeId, drugId, diseaseId) {
+  const mb = nodeById(microbeId), d = nodeById(drugId);
+  const e = allData.edges.find(x => x.source === microbeId && x.target === drugId && x.relation === 'SENSITIVITY_TO')
+    || allData.edges.find(x => x.source === drugId && x.target === microbeId && x.relation === 'SENSITIVITY_TO');
+  if (!mb || !d || !e) { showPanel('耐药查询', '<div class="hint">该微生物未检测此药物，或数据缺失</div>'); return; }
+  const p = e.properties || {};
+  const interp = (p.resistant_rate >= 50) ? '<b style="color:#e8590c">高耐药</b>'
+    : (p.resistant_rate >= 20) ? '<b style="color:#e8590c">中耐药</b>' : '<b style="color:#1a7f37">低耐药</b>';
+  let html = '<div class="kv"><span class="k">耐药率</span><span><b style="font-size:18px;color:#e8590c">' + (p.resistant_rate || 0) + '%</b>　' + interp + '</span></div>' +
+    '<div class="kv"><span class="k">检测株数</span><span>' + p.tested_count + '</span></div>' +
+    '<div class="kv"><span class="k">敏感 S</span><span>' + p.sensitive + '</span></div>' +
+    '<div class="kv"><span class="k">中介 I</span><span>' + p.intermediate + '</span></div>' +
+    '<div class="kv"><span class="k">耐药 R</span><span>' + p.resistant + '</span></div>' +
+    (p.mic_common ? '<div class="kv"><span class="k">常见MIC</span><span>' + p.mic_common + '</span></div>' : '') +
+    (p.std_s != null ? '<div class="kv"><span class="k">CLSI断点</span><span>S ' + (p.std_s || '-') + ' / SDD ' + (p.std_sdd || '-') + ' / I ' + (p.std_i || '-') + ' / R ' + (p.std_r || '-') + '</span></div>' : '');
+  if (diseaseId) {
+    const dis = nodeById(diseaseId);
+    const de = allData.edges.find(x => x.source === microbeId && x.target === diseaseId && x.relation === 'CAUSES_INFECTION');
+    html += '<div class="kv"><span class="k">关联疾病</span><span>' + (dis ? dis.label : diseaseId) +
+      (de && de.properties ? '（检出 ' + de.properties.case_count + ' 例）' : '') + '</span></div>';
+  }
+  showPanel(mb.label + ' × ' + d.label + '　耐药情况', html);
+  highlightId = microbeId; render();
+}
+
+// 事件绑定
+document.getElementById('searchInput').addEventListener('input', function () {
+  searchTerm = this.value.trim();
+  if (searchTerm) {
+    const matches = allData.nodes.filter(n => n.label.indexOf(searchTerm) >= 0);
+    highlightId = null;
+    if (matches.length) showPanel('搜索：' + searchTerm + '（' + matches.length + ' 个匹配，点击聚焦）',
+      matches.map(n => '<div class="sitem" data-id="' + n.id + '">' + n.label + ' <span style="color:#8b949e;font-size:12px">[' + n.typeDisplay + ']</span></div>').join(''));
+    else showPanel('搜索：' + searchTerm, '<div class="hint">无匹配节点</div>');
+    document.querySelectorAll('#resultContent .sitem').forEach(el => {
+      el.addEventListener('click', function () { highlightId = this.dataset.id; var n = nodeById(this.dataset.id); showNodeDetail(n); render(); });
+    });
+  } else hidePanel();
+  render();
+});
+
+document.getElementById('microbeSelect').addEventListener('change', function () { runQuery(); });
+document.getElementById('drugSelect').addEventListener('change', function () { runQuery(); });
+document.getElementById('diseaseSelect').addEventListener('change', function () { runQuery(); });
+
+/** 统一查询：微生物 / 药物 / 疾病 三条件自由组合 */
+function runQuery() {
+  searchTerm = '';
+  document.getElementById('searchInput').value = '';
+  const mb = document.getElementById('microbeSelect').value;
+  const d = document.getElementById('drugSelect').value;
+  const dis = document.getElementById('diseaseSelect').value;
+  if (dis && mb && d) showResistance(mb, d, dis);
+  else if (mb && d) showResistance(mb, d);
+  else if (dis && mb) showMicrobeDisease(mb, dis);
+  else if (dis && d) showDiseaseDrug(dis, d);
+  else if (mb) showMicrobeRank(mb);
+  else if (dis) showDiseaseMicrobes(dis);
+  else { hidePanel(); highlightId = null; render(); }
+}
+
+/** 疾病 → 相关微生物（含检出数） */
+function showDiseaseMicrobes(diseaseId) {
+  const dis = nodeById(diseaseId);
+  if (!dis) return;
+  const edges = allData.edges.filter(e => e.target === diseaseId && e.relation === 'CAUSES_INFECTION');
+  const html = edges.map(e => {
+    const mb = nodeById(e.source);
+    const cnt = e.properties ? e.properties.case_count : '-';
+    return '<div class="rrow"><span class="name">' + mb.label + '</span><span style="color:#8b949e;font-size:12px">检出 ' + cnt + ' 例</span></div>';
+  }).join('');
+  showPanel(dis.label + '　相关微生物（' + edges.length + '）', html || '<div class="hint">无关联微生物</div>');
+  highlightId = diseaseId; render();
+}
+
+/** 微生物 × 疾病：关联检出数 + 该菌耐药排行 */
+function showMicrobeDisease(microbeId, diseaseId) {
+  const mb = nodeById(microbeId), dis = nodeById(diseaseId);
+  const de = allData.edges.find(e => e.source === microbeId && e.target === diseaseId && e.relation === 'CAUSES_INFECTION');
+  const cnt = de && de.properties ? de.properties.case_count : '-';
+  const rows = allData.edges.filter(e => e.source === microbeId && e.relation === 'SENSITIVITY_TO')
+    .map(e => ({ drug: nodeById(e.target), props: e.properties })).filter(x => x.drug && x.props)
+    .sort((a, b) => (b.props.resistant_rate || 0) - (a.props.resistant_rate || 0));
+  const max = rows.length ? (rows[0].props.resistant_rate || 1) : 1;
+  const rank = rows.map(r =>
+    '<div class="rrow"><span class="name">' + r.drug.label + '</span>' +
+    '<span class="bar"><i style="width:' + ((r.props.resistant_rate || 0) / max * 100) + '%"></i></span>' +
+    '<span class="val">' + (r.props.resistant_rate || 0) + '%</span></div>').join('');
+  showPanel(mb.label + ' → ' + dis.label + '（检出 ' + cnt + ' 例）　耐药排行',
+    '<div class="kv"><span class="k">关联</span><span>检出 ' + cnt + ' 例</span></div>' + rank);
+  highlightId = microbeId; render();
+}
+
+/** 疾病 × 药物：导致该疾病的微生物各自对该药的耐药率 */
+function showDiseaseDrug(diseaseId, drugId) {
+  const dis = nodeById(diseaseId), d = nodeById(drugId);
+  const mbEdges = allData.edges.filter(e => e.target === diseaseId && e.relation === 'CAUSES_INFECTION');
+  const html = mbEdges.map(e => {
+    const mb = nodeById(e.source);
+    const se = allData.edges.find(x => (x.source === e.source && x.target === drugId) || (x.source === drugId && x.target === e.source));
+    const rate = se && se.properties ? se.properties.resistant_rate : null;
+    return '<div class="rrow"><span class="name">' + mb.label + '</span>' +
+      (rate != null ? '<span class="bar"><i style="width:' + Math.min(rate, 100) + '%"></i></span><span class="val">' + rate + '%</span>'
+        : '<span style="color:#8b949e;font-size:12px">未检测</span>') + '</div>';
+  }).join('');
+  showPanel('导致「' + dis.label + '」的微生物对 ' + d.label + ' 的耐药率', html || '<div class="hint">无关联微生物</div>');
+  highlightId = drugId; render();
+}
+
+document.getElementById('clearBtn').addEventListener('click', function () {
+  searchTerm = ''; highlightId = null;
+  document.getElementById('searchInput').value = '';
+  document.getElementById('drugSelect').value = '';
+  hidePanel(); render();
+});
+
+window.addEventListener('resize', function () { if (allData.nodes.length) render(); });
+loadGraph();
+</script>
+</body>
+</html>

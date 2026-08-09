@@ -1,0 +1,45 @@
+server:
+  port: 8081
+
+spring:
+  # 加载仓库外 gitignored 的本地密钥配置（存在则覆盖环境变量缺失值）
+  config:
+    import: optional:file:./application-local.yml
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+
+deepseek:
+  api-key: ${DEEPSEEK_API_KEY}
+  base-url: https://api.deepseek.com/v1
+  model: deepseek-chat
+  max-tokens: 4096
+  temperature: 0.7
+  connect-timeout: 30
+  read-timeout: 120
+  # 视觉模型（图片解析用）。DeepSeek 托管 API 不支持图片输入，
+  # 需配置支持视觉的 OpenAI 兼容接口（base-url / api-key / model），否则图片上传会报错。
+  vision-base-url: ${DEEPSEEK_VISION_BASE_URL:}
+  vision-api-key: ${DEEPSEEK_VISION_API_KEY:}
+  vision-model: ${DEEPSEEK_VISION_MODEL:}
+
+# Neo4j 走 HTTP API（/db/neo4j/tx/commit），远程实例未暴露 Bolt 端口
+neo4j:
+  http-url: ${NEO4J_HTTP_URL:https://7474-873257255b4c54c9.monkeycode-ai.online}
+  username: ${NEO4J_USERNAME:neo4j}
+  password: ${NEO4J_PASSWORD}
+  connect-timeout: 30
+  read-timeout: 60
+
+import:
+  max-page-size: 10
+  batch-size: 50
+  # 可编辑的解析/流程规范目录（改文件即生效，无需重新编译）
+  prompt-dir: ${PROMPT_DIR:doc/prompt}
+  # 知识更新确认超时（秒）：上传后询问用户，超时自动更新
+  confirm-timeout-seconds: ${CONFIRM_TIMEOUT:3}
+
+logging:
+  level:
+    com.example: DEBUG

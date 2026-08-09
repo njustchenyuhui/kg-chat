@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>素材上传 - 微生物检验教学系统</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; background: linear-gradient(160deg, #F4F9FF 0%, #F7FAFD 45%, #EFF5FB 100%); color: #33405A; }
+  .nav { display: flex; align-items: center; gap: 24px; padding: 16px 28px; background: rgba(255,255,255,.8); backdrop-filter: blur(10px); border-bottom: 1px solid #DFE9F4; position: sticky; top: 0; z-index: 5; }
+  .nav .logo { font-weight: 700; font-size: 16px; color: #4A8FDB; }
+  .nav a { color: #8A97AD; text-decoration: none; font-size: 14px; padding: 8px 14px; border-radius: 20px; transition: all .2s; }
+  .nav a:hover { background: #E4F0FB; color: #33405A; }
+  .nav a.active { color: #4A8FDB; background: #E4F0FB; font-weight: 600; }
+  .wrap { max-width: 960px; margin: 32px auto; padding: 0 20px; }
+  .card { background: #fff; border: 1px solid #DFE9F4; border-radius: 20px; padding: 28px; margin-bottom: 20px; box-shadow: 0 6px 24px rgba(90,140,200,.16); }
+  .card h2 { font-size: 16px; margin-bottom: 16px; }
+  .dropzone { border: 2px dashed #D3E2F2; border-radius: 20px; padding: 44px 20px; text-align: center; color: #8A97AD; cursor: pointer; transition: all .2s; background: #FDFAF8; }
+  .dropzone.drag { border-color: #4A8FDB; background: #E4F0FB; }
+  .dropzone .big { font-size: 36px; }
+  .dropzone .hint { font-size: 13px; color: #A6B4C9; margin-top: 8px; }
+  .controls { display: flex; align-items: center; gap: 16px; margin-top: 18px; flex-wrap: wrap; }
+  .controls select, .controls button { padding: 10px 16px; font-size: 14px; border-radius: 14px; border: 1px solid #D3E2F2; background: #fff; }
+  .controls button { background: linear-gradient(135deg, #7FB2E8, #4A8FDB); color: #fff; border: none; cursor: pointer; font-weight: 600; box-shadow: 0 4px 14px rgba(74,143,219,.35); }
+  .controls button:disabled { opacity: .5; cursor: not-allowed; }
+  .file-info { margin-top: 14px; font-size: 13px; color: #8A97AD; }
+  .result { display: none; }
+  .result .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 14px 0; }
+  .result .stat { background: #FDFAF8; border-radius: 16px; padding: 14px; text-align: center; }
+  .result .stat .num { font-size: 24px; font-weight: 700; color: #4A8FDB; }
+  .result .stat .label { font-size: 12px; color: #8A97AD; margin-top: 4px; }
+  .reports { margin-top: 14px; }
+  .report-item { border: 1px solid #DFE9F4; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; background: #fff; }
+  .report-item .m { font-weight: 600; }
+  .report-item .sub { font-size: 12px; color: #8A97AD; margin-top: 4px; }
+  .err { color: #D9534F; font-size: 13px; margin-top: 12px; }
+  .success-note { color: #5CB87A; font-size: 13px; margin-top: 12px; }
+  a.primary { color: #4A8FDB; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="nav">
+  <span class="logo">🧫 微生物检验教学系统</span>
+  <a href="/web/chat.html">对话</a>
+  <a href="/web/upload.html" class="active">素材上传</a>
+  <a href="/web/graph.html">知识图谱</a>
+</div>
+
+<div class="wrap">
+  <div class="card">
+    <h2>📤 上传教学素材</h2>
+    <p style="font-size:13px;color:#57606a;margin-bottom:16px;">支持 检验报告 / 药敏报告 等素材，格式：图片、PDF、Word、txt。上传后自动完成解析、三元组抽取并更新知识图谱。</p>
+
+    <div class="dropzone" id="dropzone">
+      <div class="big">📁</div>
+      <div>点击选择文件，或拖拽到此处</div>
+      <div class="hint">支持格式：.png .jpg .jpeg .gif .bmp .webp .pdf .docx .doc .txt（单个 ≤ 50MB）</div>
+    </div>
+    <input type="file" id="fileInput" style="display:none"
+      accept=".png,.jpg,.jpeg,.gif,.bmp,.webp,.pdf,.docx,.doc,.txt">
+
+    <div class="controls">
+      <select id="sourceType">
+        <option value="检验报告">数据来源：检验报告</option>
+        <option value="教材">数据来源：教材</option>
+      </select>
+      <button id="uploadBtn" disabled>开始导入</button>
+      <span class="file-info" id="fileInfo"></span>
+    </div>
+    <div id="status" style="margin-top:12px;font-size:13px;color:#57606a;"></div>
+    <div class="err" id="err"></div>
+  </div>
+
+  <div class="card result" id="resultCard">
+    <h2>✅ 导入结果</h2>
+    <div class="success-note" id="successNote"></div>
+    <div class="grid" id="statsGrid"></div>
+    <div class="reports" id="reportsBox"></div>
+    <p style="margin-top:14px;"><a href="/web/graph.html" class="primary">→ 查看知识图谱（新节点/关系已高亮）</a></p>
+  </div>
+</div>
+
+<script>
+const dz = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const uploadBtn = document.getElementById('uploadBtn');
+const fileInfo = document.getElementById('fileInfo');
+let selectedFile = null;
+
+dz.addEventListener('click', () => fileInput.click());
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('drag');
+  if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files.length) setFile(fileInput.files[0]); });
+
+function setFile(f) {
+  selectedFile = f;
+  fileInfo.textContent = '已选择：' + f.name + '（' + (f.size / 1024).toFixed(1) + ' KB）';
+  uploadBtn.disabled = false;
+}
+
+uploadBtn.addEventListener('click', async () => {
+  if (!selectedFile) return;
+  uploadBtn.disabled = true;
+  const st = document.getElementById('status');
+  const err = document.getElementById('err');
+  const card = document.getElementById('resultCard');
+  err.textContent = ''; card.style.display = 'none';
+  st.textContent = '⏳ 正在解析并构建知识图谱（可能需要 10~60 秒）...';
+
+  const fd = new FormData();
+  fd.append('file', selectedFile);
+  fd.append('sourceType', document.getElementById('sourceType').value);
+
+  try {
+    const res = await fetch('/api/import', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!data.success) {
+      err.textContent = '导入失败：' + (data.errors && data.errors[0] ? data.errors[0] : '未知错误');
+      st.textContent = '';
+      return;
+    }
+    renderResult(data);
+    st.textContent = '✔ 导入完成';
+  } catch (e) {
+    err.textContent = '导入失败：' + e.message;
+    st.textContent = '';
+  } finally {
+    uploadBtn.disabled = false;
+  }
+});
+
+function renderResult(d) {
+  document.getElementById('successNote').textContent =
+    '本次批次：' + (d.batchId ? d.batchId.slice(0, 8) + '…' : '-') + '　（图谱页已按此批次标记新节点/关系）';
+  const grid = document.getElementById('statsGrid');
+  grid.innerHTML = '';
+  [['报告数', d.reports ? d.reports.length : 0], ['节点数', d.nodeCount], ['关系数', d.relationCount], ['三元组', d.tripleCount]]
+    .forEach(([label, num]) => {
+      const s = document.createElement('div'); s.className = 'stat';
+      s.innerHTML = '<div class="num">' + num + '</div><div class="label">' + label + '</div>';
+      grid.appendChild(s);
+    });
+  const box = document.getElementById('reportsBox');
+  box.innerHTML = '<div style="font-size:13px;color:#57606a;margin-bottom:8px;">解析出的报告：</div>';
+  (d.reports || []).forEach(r => {
+    const item = document.createElement('div'); item.className = 'report-item';
+    const drugs = (r.drug_susceptibility || []).map(x =>
+      x.drug + ' ' + (x.mic || '') + (x.interpretation ? ' [' + x.interpretation + ']' : '')).join('；');
+    item.innerHTML = '<div class="m">' + (r.microbe || '未知微生物') +
+      (r.specimen_type ? '　<small>' + r.specimen_type + '</small>' : '') +
+      (r.department ? '　<small>' + r.department + '</small>' : '') + '</div>' +
+      '<div class="sub">药敏：' + (drugs || '无') + '　方法：' + (r.method || '-') +
+      (r.report_date ? '　日期：' + r.report_date : '') + '</div>';
+    box.appendChild(item);
+  });
+  document.getElementById('resultCard').style.display = 'block';
+}
+</script>
+</body>
+</html>
