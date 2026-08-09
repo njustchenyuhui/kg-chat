@@ -100,6 +100,7 @@ body {
 .thinking-box summary { cursor: pointer; color: #4A8FDB; font-weight: 600; font-size: 13px; }
 .thinking-text { color: #8A97AD; white-space: pre-wrap; line-height: 1.6; margin-top: 4px; font-size: 13px; }
 .bubble .answer { line-height: 1.6; }
+.case-timeline { margin-bottom: 8px; border: 1px solid #D7E7F4; border-radius: 10px; padding: 6px; background: #F8FBFE; overflow-x: auto; }
 /* ===== 回答内容美化 ===== */
 .bubble table { border-collapse: separate; border-spacing: 0; width: 100%; margin: 10px 0; font-size: 13px; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(90,140,200,.14); }
 .bubble thead th { background: linear-gradient(135deg, #E4F0FB, #D3E7FA); color: #2C3E5A; font-weight: 600; padding: 9px 12px; text-align: left; border-bottom: 2px solid #BBD6F2; }
@@ -356,6 +357,29 @@ function escapeHtml(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function escapeXml(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// 事件脉络图：竖直 SVG 时间线
+function renderCaseTimeline(events) {
+  if (!events || !events.length) return '';
+  const types = { '确诊': '#F28C8C', '阳性': '#F28C8C', '转归': '#5CB87A', '入院': '#4A8FDB', '用药': '#4A8FDB', '检查': '#8A97AD', '病原': '#B9770E', '呼吸道': '#B9770E' };
+  const h = events.length * 74 + 30;
+  let svg = '<svg width="100%" height="' + h + '" viewBox="0 0 470 ' + h + '" xmlns="http://www.w3.org/2000/svg" style="display:block">';
+  svg += '<line x1="62" y1="24" x2="62" y2="' + (h - 24) + '" stroke="#D7E7F4" stroke-width="3" stroke-linecap="round"/>';
+  events.forEach(function (ev, i) {
+    const y = 34 + i * 74;
+    const c = types[ev.type] || '#8A97AD';
+    svg += '<circle cx="62" cy="' + y + '" r="7" fill="#fff" stroke="' + c + '" stroke-width="3"/>';
+    svg += '<text x="20" y="' + (y + 4) + '" text-anchor="middle" font-size="10" fill="#8A97AD" font-family="Calibri">' + escapeXml(ev.date) + '</text>';
+    svg += '<text x="80" y="' + (y + 3) + '" font-size="13" font-weight="bold" fill="#2C3E5A" font-family="Microsoft YaHei, sans-serif">' + escapeXml(ev.title) + '</text>';
+    if (ev.detail) svg += '<text x="80" y="' + (y + 19) + '" font-size="10.5" fill="#7A8CA3" font-family="Microsoft YaHei, sans-serif">' + escapeXml(ev.detail) + '</text>';
+  });
+  svg += '</svg>';
+  return svg;
+}
+
 // ===== 消息发送 & SSE 流式接收 =====
 async function sendMessage() {
   const input = document.getElementById('userInput');
@@ -399,6 +423,11 @@ async function sendMessage() {
   bubble.innerHTML = '<div class="thinking-anim"><i></i><i></i><i></i> 正在思考…</div>';
 
   let fullContent = '';
+  let caseHTML = '';
+  let thinkingHTML = '';
+  function rebuildBubble() {
+    bubble.innerHTML = caseHTML + thinkingHTML + '<div class="answer"></div>';
+  }
 
   try {
     const response = await fetch('/api/chat', {
@@ -427,16 +456,18 @@ async function sendMessage() {
             if (data.type === 'status') {
               const anim = bubble.querySelector('.thinking-anim');
               if (anim) anim.innerHTML = '<i></i><i></i><i></i> ' + (data.content || '正在处理…');
+            } else if (data.type === 'caseEvents') {
+              // 缓存时间线数据，最后与回答一起渲染（避免分阶段闪现）
+              caseHTML = '<div class="case-timeline">' + renderCaseTimeline(data.events || []) + '</div>';
             } else if (data.type === 'thinking') {
-              bubble.innerHTML = '<details class="thinking-box"><summary>🧠 思考过程</summary><div class="thinking-text"></div></details><div class="answer"></div>';
-              bubble.querySelector('.thinking-text').textContent = data.content || '';
+              thinkingHTML = data.content || '';
             } else if (data.type === 'content') {
               fullContent += data.content;
-              const ans = bubble.querySelector('.answer');
-              if (ans) { ans.textContent = fullContent; } else { bubble.textContent = fullContent; }
               chatArea.scrollTop = chatArea.scrollHeight;
             } else if (data.type === 'done') {
+              // 完成后一次性渲染完整结果：时间线图 + 回答
               bubble.classList.remove('cursor');
+              bubble.innerHTML = caseHTML + '<div class="answer">' + formatMarkdown(fullContent) + '</div>';
               addMessage('assistant', fullContent);
             } else if (data.type === 'error') {
               bubble.classList.remove('cursor');

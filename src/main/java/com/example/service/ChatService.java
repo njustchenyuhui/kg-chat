@@ -1,13 +1,14 @@
 package com.example.service;
 
 import com.example.agent.MainAgent;
-import com.example.model.ValidationResult;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -17,9 +18,13 @@ public class ChatService {
     private static final long CHUNK_DELAY_MS = 15;   // 块间延迟，模拟打字效果
 
     private final MainAgent mainAgent;
+    private final CaseTimelineService caseTimelineService;
+    private final ObjectMapper objectMapper;
 
-    public ChatService(MainAgent mainAgent) {
+    public ChatService(MainAgent mainAgent, CaseTimelineService caseTimelineService, ObjectMapper objectMapper) {
         this.mainAgent = mainAgent;
+        this.caseTimelineService = caseTimelineService;
+        this.objectMapper = objectMapper;
     }
 
     public void handleChat(String message, String sessionId, SseEmitter emitter) {
@@ -36,6 +41,17 @@ public class ChatService {
                     .data("{\"type\":\"status\",\"content\":\"正在思考并检索知识图谱…\"}"));
 
                 String answer = mainAgent.chat(sid, message);
+
+                // 1.5 病例类问题：下发结构化事件，供前端渲染时间线图
+                if (message != null && (message.contains("病例") || message.contains("案例")
+                        || message.contains("时间线") || message.contains("教学案例"))) {
+                    List<Map<String, Object>> events = caseTimelineService.timeline();
+                    if (!events.isEmpty()) {
+                        emitter.send(SseEmitter.event()
+                            .name("message")
+                            .data("{\"type\":\"caseEvents\",\"events\":" + objectMapper.writeValueAsString(events) + "}"));
+                    }
+                }
 
                 // 2. 拆分思考过程（【思考过程】…【回答】…）
                 String thinking = extractThinking(answer);
